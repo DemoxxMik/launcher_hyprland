@@ -1,6 +1,8 @@
 # À faire (petits ajustements)
 
-Liste des détails à reprendre plus tard. Une ligne par point ; cocher quand c'est fait, et noter la date.
+Liste des détails à reprendre plus tard. Une ligne par point ; cocher quand c'est fait, et noter la date. 
+
+IMPORTANT : faire les elements de la liste uniquement quand c'est demander.
 
 ## Lanceur d'apps
 - [ ] Icônes : le rendu n'est pas encore satisfaisant après 8.5 (silhouette teintée / icône en couleurs quand l'aplat est plein). Ajuster :

@@ -5,32 +5,48 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlin.math.roundToInt
 
-/**
- * Une app lançable. [glyph] = sa silhouette (un masque : on la teinte à l'affichage),
- * ou null si aucune icône n'a pu être lue (on affiche alors l'initiale du nom).
- */
+/** Une app lançable, avec ses deux rendus d'icône : le réglage « icônes » choisit lequel afficher. */
 data class AppEntry(
     val label: String,
     val component: ComponentName,
-    val glyph: ImageBitmap?,
-    /** Faux : [glyph] est l'icône en couleurs d'origine (aucune silhouette exploitable), à afficher sans teinte. */
-    val tinted: Boolean = true,
-    /** Vrai : [glyph] vient de la couche monochrome de l'icône (seule source gardée par le réglage « mono »). */
+    /** Silhouette (un masque : on la teinte à l'affichage), ou null si aucune n'est exploitable. */
+    val silhouette: ImageBitmap?,
+    /** Icône d'origine en couleurs, ou null si elle n'a pas pu être lue. */
+    val original: ImageBitmap?,
+    /** Vrai : [silhouette] vient de la couche monochrome de l'icône (seule source gardée par le réglage « mono »). */
     val monochrome: Boolean = false,
 )
 
-/** Résultat de la lecture d'une icône (voir [AppEntry]). */
-private data class Glyph(val bitmap: ImageBitmap?, val tinted: Boolean, val monochrome: Boolean)
+/** Résultat de la recherche d'une silhouette (voir [AppEntry]). */
+private data class Silhouette(val bitmap: ImageBitmap, val monochrome: Boolean)
 
 private const val GLYPH_PX = 96
 
-/** Au-delà de cette part de pixels opaques, une silhouette n'est qu'un aplat : la teinter donnerait un carré plein. */
-private const val SOLID_RATIO = 0.85f
+/**
+ * À RÉGLER ICI. Part maximale de pixels opaques d'une silhouette, mesurée sur la zone visible (après recadrage).
+ * Au-delà, ce n'est qu'un aplat : la teinter donnerait un carré (ou un disque) plein.
+ * Repères : carré plein = 1.00 ; carré très arrondi ≈ 0.90 ; disque plein bord à bord = 0.79 ;
+ * disque plein de 66 dp (zone de sécurité) = 0.66 ; dessin au trait ou logo = en général sous 0.55.
+ * Encore des aplats à l'écran : baisser (0.60). De vrais logos massifs disparaissent : monter (0.75).
+ */
+private const val SOLID_RATIO = 0.70f
+
+/** En dessous de cette part, la couche est (presque) vide : la silhouette serait invisible. */
+private const val EMPTY_RATIO = 0.02f
+
+/** Une couche d'icône adaptative mesure 108 dp, dont seuls les 72 dp du centre sont visibles. */
+private const val LAYER_DP = 108f
+private const val VISIBLE_DP = 72f
 
 /** Liste et lance les apps du téléphone (celles qui ont une icône dans le tiroir d'apps). */
 class AppsSource(private val context: Context) {
@@ -42,53 +58,71 @@ class AppsSource(private val context: Context) {
         return pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
             .map { info ->
                 val activity = info.activityInfo
-                val glyph = glyphOf(info.loadIcon(pm))
+                val icon: Drawable? = info.loadIcon(pm)
+                val silhouette = icon?.let(::silhouetteOf)
                 AppEntry(
                     label = info.loadLabel(pm).toString(),
                     component = ComponentName(activity.packageName, activity.name),
-                    glyph = glyph.bitmap,
-                    tinted = glyph.tinted,
-                    monochrome = glyph.monochrome,
+                    silhouette = silhouette?.bitmap,
+                    original = icon?.let(::originalOf),
+                    monochrome = silhouette?.monochrome == true,
                 )
             }
             .sortedBy { it.label.lowercase() }
     }
 
+    /** L'icône telle que le système la dessine (couleurs, et masque de forme pour une icône adaptative). */
+    private fun originalOf(icon: Drawable): ImageBitmap? =
+        try {
+            icon.toBitmap(GLYPH_PX, GLYPH_PX).asImageBitmap()
+        } catch (_: RuntimeException) {
+            null
+        }
+
     /**
      * Silhouette de l'icône, teintée ensuite à l'affichage (seul le canal alpha compte). Par ordre de préférence :
-     * couche monochrome (Android 13+), couche avant de l'icône adaptative, icône entière ; on prend la première
-     * qui n'est pas un aplat. Si toutes en sont un : l'icône entière en couleurs, non teintée (tinted = false).
-     * Retourne une silhouette nulle en dernier recours (l'initiale sera affichée).
+     * couche monochrome (Android 13+), couche avant de l'icône adaptative (les deux recadrées sur leur zone
+     * visible), ou l'icône entière si elle n'est pas adaptative ; on prend la première qui n'est ni un aplat
+     * ni vide. Retourne null si aucune ne convient.
      */
-    private fun glyphOf(icon: android.graphics.drawable.Drawable?): Glyph {
-        if (icon == null) return Glyph(null, tinted = true, monochrome = false)
+    private fun silhouetteOf(icon: Drawable): Silhouette? {
         val adaptive = icon as? AdaptiveIconDrawable
         val mono = adaptive?.monochrome
-        val candidates = listOfNotNull(mono, adaptive?.foreground, icon)
-        var fallback: ImageBitmap? = null
+        // Une icône adaptative entière a un fond plein : elle ne peut pas donner de silhouette.
+        val candidates = if (adaptive != null) listOfNotNull(mono, adaptive.foreground) else listOf(icon)
         for (drawable in candidates) {
             try {
-                val bitmap = drawable.mutate().toBitmap(GLYPH_PX, GLYPH_PX)
-                if (opaqueRatio(bitmap) <= SOLID_RATIO) {
-                    return Glyph(bitmap.asImageBitmap(), tinted = true, monochrome = drawable === mono)
+                val bitmap = if (adaptive != null) visibleZoneOf(drawable) else drawable.toBitmap(GLYPH_PX, GLYPH_PX)
+                if (opaqueRatio(bitmap) in EMPTY_RATIO..SOLID_RATIO) {
+                    return Silhouette(bitmap.asImageBitmap(), monochrome = drawable === mono)
                 }
-                if (fallback == null) fallback = bitmap.asImageBitmap()
             } catch (_: RuntimeException) {
                 // essayer la couche suivante
             }
         }
-        // tout est plein : l'icône entière en couleurs (plutôt qu'un carré teinté)
-        val colored = try {
-            icon.mutate().toBitmap(GLYPH_PX, GLYPH_PX).asImageBitmap()
-        } catch (_: RuntimeException) {
-            null
+        return null
+    }
+
+    /**
+     * Dessine une couche d'icône adaptative en débordant de l'image, pour n'en garder que le centre
+     * (72 dp sur 108) : sa silhouette a ainsi la même échelle qu'une icône ordinaire.
+     */
+    private fun visibleZoneOf(layer: Drawable): Bitmap {
+        val bitmap = createBitmap(GLYPH_PX, GLYPH_PX)
+        val overflow = (GLYPH_PX * (LAYER_DP - VISIBLE_DP) / 2 / VISIBLE_DP).roundToInt()
+        val oldBounds = layer.copyBounds()
+        layer.setBounds(-overflow, -overflow, GLYPH_PX + overflow, GLYPH_PX + overflow)
+        try {
+            layer.draw(Canvas(bitmap))
+        } finally {
+            // la couche appartient à l'icône : on lui rend ses dimensions pour le rendu en couleurs
+            layer.bounds = oldBounds
         }
-        return if (colored != null) Glyph(colored, tinted = false, monochrome = false)
-        else Glyph(fallback, tinted = true, monochrome = false)
+        return bitmap
     }
 
     /** Part (0..1) des pixels non transparents. */
-    private fun opaqueRatio(bitmap: android.graphics.Bitmap): Float {
+    private fun opaqueRatio(bitmap: Bitmap): Float {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val opaque = pixels.count { (it ushr 24) > 32 }

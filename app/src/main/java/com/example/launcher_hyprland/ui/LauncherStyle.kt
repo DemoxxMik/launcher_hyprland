@@ -63,6 +63,11 @@ object LauncherStyle {
     val weekBlockCorner = 3.dp
     val weekBlockPadding = 2.dp
 
+    // Lanceur d'apps (le seuil des silhouettes, SOLID_RATIO, est en tête de data/AppsSource.kt)
+    val appIconSize = 28.dp
+    /** Mode silhouette, app sans silhouette exploitable : vrai = icône en couleurs ; faux = initiale. */
+    const val silhouetteKeepsColors = true
+
     // Réglages (écran « réglages ») : les choix proposés. Les valeurs choisies vivent dans LauncherSettings.
     val cornerChoices = listOf(4, 8, 14)              // dp
     val fontScaleChoices = listOf(0.9f, 1f, 1.1f, 1.25f)

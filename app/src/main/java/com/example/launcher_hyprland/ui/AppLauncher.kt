@@ -156,21 +156,27 @@ private fun AppRow(match: AppMatch, selected: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 9.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Réglage « icônes » : sans = texte seul ; mono = seulement les couches monochromes (sinon l'initiale)
+        // Réglage « icônes » : sans = texte seul ; mono = seulement les couches monochromes (sinon l'initiale) ;
+        // couleurs = les icônes d'origine
         val mode = LauncherTheme.settings.icons
-        val glyph = when (mode) {
-            IconMode.NONE -> null
-            IconMode.MONOCHROME -> match.app.glyph.takeIf { match.app.monochrome }
-            IconMode.SILHOUETTE -> match.app.glyph
+        val silhouette = when (mode) {
+            IconMode.MONOCHROME -> match.app.silhouette.takeIf { match.app.monochrome }
+            IconMode.SILHOUETTE -> match.app.silhouette
+            IconMode.COLOR, IconMode.NONE -> null
         }
-        if (mode != IconMode.NONE) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            if (glyph != null) {
+        // En couleurs : le réglage « couleurs », ou une app sans silhouette exploitable en mode silhouette
+        val original = match.app.original.takeIf {
+            mode == IconMode.COLOR ||
+                (mode == IconMode.SILHOUETTE && silhouette == null && LauncherStyle.silhouetteKeepsColors)
+        }
+        val image = silhouette ?: original
+        if (mode != IconMode.NONE) Box(Modifier.size(LauncherStyle.appIconSize), contentAlignment = Alignment.Center) {
+            if (image != null) {
                 Image(
-                    glyph,
+                    image,
                     contentDescription = null,
-                    // aplat plein : on garde les couleurs d'origine plutôt qu'un carré teinté
-                    colorFilter = if (match.app.tinted) ColorFilter.tint(colors.accent) else null,
-                    modifier = Modifier.size(28.dp),
+                    colorFilter = if (silhouette != null) ColorFilter.tint(colors.accent) else null,
+                    modifier = Modifier.size(LauncherStyle.appIconSize),
                 )
             } else {
                 // aucune icône lisible : l'initiale, dans la même couleur

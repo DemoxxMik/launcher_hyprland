@@ -98,7 +98,12 @@ private fun SettingsContent(s: LauncherSettings, edit: (LauncherSettings) -> Uni
 
     SettingRow(
         "icônes des apps",
-        listOf(IconMode.MONOCHROME to "mono", IconMode.SILHOUETTE to "silhouette", IconMode.NONE to "sans"),
+        listOf(
+            IconMode.MONOCHROME to "mono",
+            IconMode.SILHOUETTE to "silhouette",
+            IconMode.COLOR to "couleurs",
+            IconMode.NONE to "sans",
+        ),
         s.icons,
     ) { edit(s.copy(icons = it)) }
 

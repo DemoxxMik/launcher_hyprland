@@ -17,6 +17,7 @@ enum class IconMode {
     MONOCHROME, // seulement la couche monochrome des icônes (Android 13+) ; sinon l'initiale
     SILHOUETTE, // monochrome, sinon silhouette de la couche avant / de l'icône (le défaut)
     NONE,       // pas d'icône : texte seul
+    COLOR,      // les icônes d'origine, en couleurs, sans teinte
 }
 
 /** Écart de luminosité entre le texte (et les contours) et le fond des cases. */
