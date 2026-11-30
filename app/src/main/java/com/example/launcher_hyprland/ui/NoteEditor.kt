@@ -3,8 +3,10 @@ package com.example.launcher_hyprland.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -27,6 +29,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import com.example.launcher_hyprland.data.NotesStore
+import com.example.launcher_hyprland.data.TASK_TODO
+import com.example.launcher_hyprland.data.dropEmptyLastTask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -46,6 +50,7 @@ fun NoteEditor(leafId: Int, onClose: () -> Unit) {
 
     // null tant que la note n'est pas relue : on n'affiche pas le champ (et surtout on ne sauvegarde pas "").
     var value by remember { mutableStateOf<TextFieldValue?>(null) }
+    var closing by remember { mutableStateOf(false) } // retour appuyé : la sauvegarde différée ne doit plus écrire
 
     LaunchedEffect(leafId) {
         val saved = store.load(leafId)
@@ -57,21 +62,23 @@ fun NoteEditor(leafId: Int, onClose: () -> Unit) {
     LaunchedEffect(text) {
         if (text == null) return@LaunchedEffect
         delay(500.milliseconds)
-        store.save(leafId, text)
+        if (!closing) store.save(leafId, text)
     }
 
     // Retour : on sauvegarde PUIS on ferme (sinon un texte tapé il y a < 500 ms serait perdu).
     // Déclaré après le BackHandler de HomeScreen → il est prioritaire.
+    // Une tâche vide en dernière ligne (« + » touché, rien écrit) n'est pas gardée.
     BackHandler {
+        closing = true
         scope.launch {
-            text?.let { store.save(leafId, it) }
+            text?.let { store.save(leafId, dropEmptyLastTask(it)) }
             onClose()
         }
     }
 
     val colors = LauncherTheme.colors
     val shape = RoundedCornerShape(LauncherStyle.cornerRadius)
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
@@ -88,7 +95,7 @@ fun NoteEditor(leafId: Int, onClose: () -> Unit) {
             BasicTextField(
                 value = current,
                 onValueChange = { value = it },
-                modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(focusRequester),
                 textStyle = TextStyle(
                     color = colors.text,
                     fontSize = LauncherStyle.textBody,
@@ -98,6 +105,19 @@ fun NoteEditor(leafId: Int, onClose: () -> Unit) {
             )
             // Le champ existe maintenant : on lui donne le focus, ce qui ouvre le clavier.
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            Row(Modifier.fillMaxWidth()) {
+                BarButton("+ tâche", onClick = { value = insertTask(current) })
+            }
         }
     }
+}
+
+/** Insère « - [ ] » au curseur : sur la ligne courante si elle est vide, sinon sur une nouvelle ligne. */
+private fun insertTask(value: TextFieldValue): TextFieldValue {
+    val start = value.selection.min
+    val end = value.selection.max
+    val atLineStart = start == 0 || value.text[start - 1] == '\n'
+    val insert = if (atLineStart) TASK_TODO else "\n" + TASK_TODO
+    val text = value.text.substring(0, start) + insert + value.text.substring(end)
+    return TextFieldValue(text, selection = TextRange(start + insert.length))
 }

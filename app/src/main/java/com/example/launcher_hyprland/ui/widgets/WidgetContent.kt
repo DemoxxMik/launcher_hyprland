@@ -7,7 +7,10 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import com.example.launcher_hyprland.model.NO_APP_WIDGET
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,19 +39,33 @@ fun WidgetContent(
     active: Boolean,
     editMode: Boolean = false,
     onLongClick: () -> Unit = {},
+    appWidgetId: Int = NO_APP_WIDGET,
 ) {
     val interactive = active && !editMode
     when (type) {
         WidgetType.CLOCK -> ClockWidget()
         WidgetType.BATTERY -> BatteryWidget()
-        WidgetType.NOTES -> NotesWidget(leafId)
+        WidgetType.NOTES -> NotesWidget(leafId, interactive = interactive, onLongClick = onLongClick)
         WidgetType.AGENDA -> AgendaWidget()
         WidgetType.EMPTY -> EmptyWidget()
         WidgetType.CALENDAR -> CalendarPageWidget(interactive = interactive, onLongClick = onLongClick)
         WidgetType.PALETTE -> PaletteWidget()
         WidgetType.THEME -> ThemeWidget(interactive = interactive, onLongClick = onLongClick)
+        WidgetType.SLEEP -> SleepWidget(interactive = interactive, onLongClick = onLongClick)
+        WidgetType.HOSTED -> HostedWidget(appWidgetId, interactive = interactive, onLongClick = onLongClick)
+        WidgetType.FAVORITES -> FavoritesWidget()
+        WidgetType.MUSIC -> MusicWidget(interactive = interactive, onLongClick = onLongClick)
+        WidgetType.WEATHER -> WeatherClockWidget(interactive = interactive, onLongClick = onLongClick)
     }
 }
+
+/**
+ * Ce que l'accueil (HomeScreen) offre aux widgets sans passer par le tiling : ouvrir l'éditeur d'une note
+ * (bouton « + » des notes). Fourni par HomeScreen ; ne fait rien ailleurs (aperçus).
+ */
+class HomeActions(val openNote: (leafId: Int) -> Unit = {})
+
+val LocalHomeActions = staticCompositionLocalOf { HomeActions() }
 
 /**
  * Zone cliquable à l'intérieur d'un widget, sans effet visuel. Si [enabled] est faux, le modificateur
@@ -74,6 +91,11 @@ fun WidgetType.label(): String = when (this) {
     WidgetType.CALENDAR -> "calendrier"
     WidgetType.PALETTE -> "palette"
     WidgetType.THEME -> "thème"
+    WidgetType.SLEEP -> "sommeil"
+    WidgetType.HOSTED -> "widget android"
+    WidgetType.FAVORITES -> "favoris"
+    WidgetType.MUSIC -> "musique"
+    WidgetType.WEATHER -> "horloge météo"
 }
 
 /**
@@ -111,6 +133,7 @@ fun MonoText(
     weight: FontWeight? = null,
     modifier: Modifier = Modifier,
     autoSize: Pair<TextUnit, TextUnit>? = null,
+    decoration: TextDecoration? = null,
 ) {
     if (autoSize == null) {
         Text(
@@ -119,6 +142,7 @@ fun MonoText(
             fontSize = size,
             fontWeight = weight,
             fontFamily = LauncherStyle.font,
+            textDecoration = decoration,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier,
@@ -127,7 +151,12 @@ fun MonoText(
         BasicText(
             text = text,
             modifier = modifier,
-            style = TextStyle(color = color, fontWeight = weight, fontFamily = LauncherStyle.font),
+            style = TextStyle(
+                color = color,
+                fontWeight = weight,
+                fontFamily = LauncherStyle.font,
+                textDecoration = decoration,
+            ),
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(

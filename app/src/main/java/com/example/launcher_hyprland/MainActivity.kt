@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.example.launcher_hyprland.data.AppsRepository
+import com.example.launcher_hyprland.data.HostedWidgetSource
 import com.example.launcher_hyprland.data.SettingsStore
 import com.example.launcher_hyprland.ui.HomeScreen
 import kotlinx.coroutines.launch
@@ -30,6 +32,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Lance tout de suite, en arrière-plan, le chargement des apps (lanceur et favoris instantanés ensuite)
+        AppsRepository.get(this)
         WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperListener, Handler(Looper.getMainLooper()))
         val settingsStore = SettingsStore(applicationContext)
         setContent {
@@ -48,6 +52,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // Widgets Android hébergés (étape 6b) : ils ne reçoivent leurs mises à jour que pendant que l'accueil est visible.
+    override fun onStart() {
+        super.onStart()
+        HostedWidgetSource.get(this).startListening()
+    }
+
+    override fun onStop() {
+        HostedWidgetSource.get(this).stopListening()
+        super.onStop()
     }
 
     override fun onDestroy() {

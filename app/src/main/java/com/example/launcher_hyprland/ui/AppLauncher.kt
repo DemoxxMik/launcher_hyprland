@@ -47,13 +47,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.launcher_hyprland.data.AppEntry
+import com.example.launcher_hyprland.data.AppsRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.launcher_hyprland.data.AppsSource
 import com.example.launcher_hyprland.data.IconMode
 import com.example.launcher_hyprland.ui.widgets.MonoText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Lanceur d'apps façon rofi : un grand panneau (même style de case) par-dessus l'accueil.
@@ -66,14 +68,14 @@ fun AppLauncher(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val source = remember { AppsSource(context.applicationContext) }
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    // La liste en mémoire (AppsRepository) : déjà prête, sauf juste après un redémarrage du launcher
+    val loaded by (if (preview) remember { MutableStateFlow<List<AppEntry>?>(emptyList()) }
+    else remember { AppsRepository.get(context).apps }).collectAsStateWithLifecycle()
+    val apps = loaded.orEmpty()
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(Unit) {
-        if (!preview) apps = withContext(Dispatchers.IO) { source.load() }
-    }
     // Le champ prend le focus dès l'ouverture : le clavier s'ouvre.
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
@@ -156,39 +158,10 @@ private fun AppRow(match: AppMatch, selected: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 9.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Réglage « icônes » : sans = texte seul ; mono = seulement les couches monochromes (sinon l'initiale) ;
-        // couleurs = les icônes d'origine
-        val mode = LauncherTheme.settings.icons
-        val silhouette = when (mode) {
-            IconMode.MONOCHROME -> match.app.silhouette.takeIf { match.app.monochrome }
-            IconMode.SILHOUETTE -> match.app.silhouette
-            IconMode.COLOR, IconMode.NONE -> null
+        if (LauncherTheme.settings.icons != IconMode.NONE) {
+            AppIcon(match.app, LauncherStyle.appIconSize)
+            Spacer(Modifier.width(10.dp))
         }
-        // En couleurs : le réglage « couleurs », ou une app sans silhouette exploitable en mode silhouette
-        val original = match.app.original.takeIf {
-            mode == IconMode.COLOR ||
-                (mode == IconMode.SILHOUETTE && silhouette == null && LauncherStyle.silhouetteKeepsColors)
-        }
-        val image = silhouette ?: original
-        if (mode != IconMode.NONE) Box(Modifier.size(LauncherStyle.appIconSize), contentAlignment = Alignment.Center) {
-            if (image != null) {
-                Image(
-                    image,
-                    contentDescription = null,
-                    colorFilter = if (silhouette != null) ColorFilter.tint(colors.accent) else null,
-                    modifier = Modifier.size(LauncherStyle.appIconSize),
-                )
-            } else {
-                // aucune icône lisible : l'initiale, dans la même couleur
-                MonoText(
-                    match.app.label.take(1).lowercase(),
-                    color = colors.accent,
-                    size = LauncherStyle.textSmall,
-                    maxLines = 1,
-                )
-            }
-        }
-        if (mode != IconMode.NONE) Spacer(Modifier.width(10.dp))
         androidx.compose.material3.Text(
             text = highlighted(match.app.label, match.hits, colors.accent),
             color = if (selected) colors.text else colors.muted,
@@ -199,6 +172,44 @@ private fun AppRow(match: AppMatch, selected: Boolean, onClick: () -> Unit) {
         )
     }
 }
+
+/**
+ * L'icône d'une app selon le réglage « icônes » : mono = seulement les couches monochromes (sinon
+ * l'initiale) ; silhouettes ; couleurs = les icônes d'origine. En mode « sans », à l'appelant de ne pas l'afficher.
+ * Partagée avec le widget « favoris ».
+ */
+@Composable
+internal fun AppIcon(app: AppEntry, size: Dp) {
+    val colors = LauncherTheme.colors
+    val mode = LauncherTheme.settings.icons
+    val silhouette = when (mode) {
+        IconMode.MONOCHROME -> app.silhouette.takeIf { app.monochrome }
+        IconMode.SILHOUETTE -> app.silhouette
+        IconMode.COLOR, IconMode.NONE -> null
+    }
+    // En couleurs : le réglage « couleurs », ou une app sans silhouette exploitable en mode silhouette
+    val original = app.original.takeIf {
+        mode == IconMode.COLOR ||
+            (mode == IconMode.SILHOUETTE && silhouette == null && LauncherStyle.silhouetteKeepsColors)
+    }
+    val image = silhouette ?: original
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (image != null) {
+            Image(
+                image,
+                contentDescription = app.label,
+                colorFilter = if (silhouette != null) ColorFilter.tint(colors.accent) else null,
+                modifier = Modifier.size(size),
+            )
+        } else {
+            // aucune icône lisible : l'initiale, dans la même couleur
+            MonoText(app.label.take(1).lowercase(), color = colors.accent, size = LauncherStyle.textSmall, maxLines = 1)
+        }
+    }
+}
+
+/** La recherche du lanceur, pour d'autres listes d'apps (favoris). Recherche vide : liste et ordre inchangés. */
+internal fun searchApps(apps: List<AppEntry>, query: String): List<AppEntry> = filterApps(apps, query).map { it.app }
 
 /** Une app trouvée et les positions (dans son nom) des lettres de la recherche. */
 private class AppMatch(val app: AppEntry, val hits: Set<Int>)

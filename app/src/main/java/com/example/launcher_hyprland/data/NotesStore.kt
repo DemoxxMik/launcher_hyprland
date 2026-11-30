@@ -38,3 +38,43 @@ class NotesStore(context: Context) {
         dataStore.edit { prefs -> prefs[key(leafId)] = text }
     }
 }
+
+// --- Tâches : de simples lignes de texte « - [ ] … » / « - [x] … ». Aucun format à part, aucune migration. ---
+
+const val TASK_TODO = "- [ ] "
+const val TASK_DONE = "- [x] "
+
+/** Une ligne tâche : son texte (sans le préfixe) et son état. */
+data class NoteTask(val text: String, val done: Boolean)
+
+/** La tâche de cette ligne, ou null si c'est une ligne ordinaire. */
+fun parseTask(line: String): NoteTask? = when {
+    line.startsWith(TASK_TODO) -> NoteTask(line.removePrefix(TASK_TODO), done = false)
+    line.startsWith(TASK_DONE) -> NoteTask(line.removePrefix(TASK_DONE), done = true)
+    else -> null
+}
+
+/** Coche ou décoche la ligne [lineIndex] (rien si ce n'est pas une tâche). */
+fun toggleTask(text: String, lineIndex: Int): String {
+    val lines = text.split('\n').toMutableList()
+    val line = lines.getOrNull(lineIndex) ?: return text
+    lines[lineIndex] = when {
+        line.startsWith(TASK_TODO) -> TASK_DONE + line.removePrefix(TASK_TODO)
+        line.startsWith(TASK_DONE) -> TASK_TODO + line.removePrefix(TASK_DONE)
+        else -> return text
+    }
+    return lines.joinToString("\n")
+}
+
+/** Ajoute une tâche vide sur une nouvelle ligne, en fin de note. */
+fun appendTask(text: String): String = when {
+    text.isEmpty() || text.endsWith('\n') -> text + TASK_TODO
+    else -> text + "\n" + TASK_TODO
+}
+
+/** Retire une tâche vide laissée en dernière ligne (« + » touché puis rien écrit). */
+fun dropEmptyLastTask(text: String): String {
+    val last = text.substringAfterLast('\n')
+    if (last.trimEnd() != TASK_TODO.trimEnd()) return text
+    return text.dropLast(last.length).removeSuffix("\n")
+}

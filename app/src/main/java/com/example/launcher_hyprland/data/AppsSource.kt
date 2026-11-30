@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -52,23 +53,45 @@ private const val VISIBLE_DP = 72f
 class AppsSource(private val context: Context) {
 
     /** Bloquant (lit les icônes) : à appeler hors du thread principal. Trié par nom. */
-    fun load(): List<AppEntry> {
-        val pm = context.packageManager
-        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
-            .map { info ->
-                val activity = info.activityInfo
-                val icon: Drawable? = info.loadIcon(pm)
-                val silhouette = icon?.let(::silhouetteOf)
-                AppEntry(
-                    label = info.loadLabel(pm).toString(),
-                    component = ComponentName(activity.packageName, activity.name),
-                    silhouette = silhouette?.bitmap,
-                    original = icon?.let(::originalOf),
-                    monochrome = silhouette?.monochrome == true,
-                )
-            }
+    fun load(): List<AppEntry> =
+        context.packageManager.queryIntentActivities(launcherQuery(), PackageManager.ResolveInfoFlags.of(0))
+            .map(::entryOf)
             .sortedBy { it.label.lowercase() }
+
+    /**
+     * Seulement les apps [components], dans cet ordre (les désinstallées sont sautées). Bien moins coûteux
+     * que [load] : on ne lit que leurs icônes. Bloquant aussi.
+     */
+    fun load(components: List<ComponentName>): List<AppEntry> = components.mapNotNull { component ->
+        context.packageManager
+            .queryIntentActivities(
+                launcherQuery().setPackage(component.packageName),
+                PackageManager.ResolveInfoFlags.of(0),
+            )
+            .firstOrNull { it.activityInfo.name == component.className }
+            ?.let(::entryOf)
+    }
+
+    /** Les apps lançables d'un seul paquet (vide s'il est désinstallé). Bloquant. */
+    fun loadPackage(packageName: String): List<AppEntry> =
+        context.packageManager
+            .queryIntentActivities(launcherQuery().setPackage(packageName), PackageManager.ResolveInfoFlags.of(0))
+            .map(::entryOf)
+
+    private fun launcherQuery() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    private fun entryOf(info: ResolveInfo): AppEntry {
+        val pm = context.packageManager
+        val activity = info.activityInfo
+        val icon: Drawable? = info.loadIcon(pm)
+        val silhouette = icon?.let(::silhouetteOf)
+        return AppEntry(
+            label = info.loadLabel(pm).toString(),
+            component = ComponentName(activity.packageName, activity.name),
+            silhouette = silhouette?.bitmap,
+            original = icon?.let(::originalOf),
+            monochrome = silhouette?.monochrome == true,
+        )
     }
 
     /** L'icône telle que le système la dessine (couleurs, et masque de forme pour une icône adaptative). */

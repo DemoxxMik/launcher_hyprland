@@ -164,7 +164,7 @@ private fun ThemeContent(ui: ThemeUi, actions: ThemeActions, interactive: Boolea
 
 /** Pastille de choix, comme dans l'écran « réglages » : remplie d'accent si c'est le choix courant. */
 @Composable
-private fun Pill(label: String, on: Boolean, enabled: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+internal fun Pill(label: String, on: Boolean, enabled: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     val colors = LauncherTheme.colors
     val shape = RoundedCornerShape(percent = 50)
     Box(

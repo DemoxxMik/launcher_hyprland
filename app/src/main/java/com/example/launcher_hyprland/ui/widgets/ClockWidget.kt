@@ -1,19 +1,11 @@
 package com.example.launcher_hyprland.ui.widgets
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.launcher_hyprland.data.ClockSource
-import com.example.launcher_hyprland.ui.LauncherStyle
-import com.example.launcher_hyprland.ui.LauncherTheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -39,26 +31,5 @@ fun ClockWidget() {
 
 @Composable
 private fun ClockContent(now: LocalDateTime) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        TileLabel("horloge")
-        Column(Modifier.fillMaxWidth()) {
-            MonoText(
-                now.format(timeFormat),
-                weight = LauncherStyle.weightHuge,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth(),
-                autoSize = LauncherStyle.textHuge to 120.sp,
-            )
-            MonoText(
-                now.format(dateFormat),
-                color = LauncherTheme.colors.muted,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth(),
-                autoSize = LauncherStyle.textBody to 28.sp,
-            )
-        }
-    }
+    ClockLayout(time = now.format(timeFormat), date = now.format(dateFormat))
 }

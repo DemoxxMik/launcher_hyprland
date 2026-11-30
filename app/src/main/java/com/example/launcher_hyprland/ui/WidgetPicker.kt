@@ -18,12 +18,19 @@ import com.example.launcher_hyprland.ui.widgets.label
 /** L'ordre d'affichage dans la liste (indépendant de l'ordre de l'enum). */
 private val pickerOrder = listOf(
     WidgetType.CLOCK,
+    WidgetType.WEATHER,
     WidgetType.BATTERY,
     WidgetType.NOTES,
     WidgetType.AGENDA,
     WidgetType.CALENDAR,
     WidgetType.PALETTE,
     WidgetType.THEME,
+    WidgetType.SLEEP,
+    WidgetType.MUSIC,
+    WidgetType.FAVORITES,
+    // WidgetType.HOSTED (widgets Android d'autres apps) : retiré de la liste, pas assez fiable.
+    // Le code reste (une case déjà réglée s'affiche encore) ; pour le remettre, décommenter :
+    // WidgetType.HOSTED,
     WidgetType.EMPTY,
 )
 

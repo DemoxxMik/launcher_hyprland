@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.launcher_hyprland.data.HOME_WORKSPACE
+import com.example.launcher_hyprland.data.HostedWidgetSource
+import com.example.launcher_hyprland.model.NO_APP_WIDGET
+import com.example.launcher_hyprland.model.appWidgetIds
+import com.example.launcher_hyprland.model.setHostedWidget
+import com.example.launcher_hyprland.ui.widgets.FavoritesPanel
+import com.example.launcher_hyprland.ui.widgets.HomeActions
+import com.example.launcher_hyprland.ui.widgets.HostedWidgetPicker
+import com.example.launcher_hyprland.ui.widgets.LocalHomeActions
 import com.example.launcher_hyprland.data.LayoutStore
 import com.example.launcher_hyprland.data.WORKSPACE_COUNT
 import com.example.launcher_hyprland.data.defaultWorkspaces
@@ -86,6 +95,8 @@ fun HomeScreen(initialEditMode: Boolean = false) {
     var openNoteId by remember { mutableStateOf<Int?>(null) } // case dont on édite la note, ou null
     var launcherOpen by remember { mutableStateOf(false) }    // le lanceur d'apps recouvre l'accueil
     var settingsOpen by remember { mutableStateOf(false) }    // l'écran « réglages » remplace la disposition
+    var hostedPickerOpen by remember { mutableStateOf(false) } // la liste des widgets Android recouvre l'accueil
+    var favoritesOpen by remember { mutableStateOf(false) }   // la fenêtre des favoris recouvre l'accueil
 
     // L'espace affiché, lu à l'appel (jamais une valeur gardée d'avant) : le balayage est coupé en mode édition.
     fun curTree(): TileNode = trees[pagerState.currentPage]
@@ -102,6 +113,7 @@ fun HomeScreen(initialEditMode: Boolean = false) {
     // --- sauvegarde (pas dans l'aperçu d'Android Studio : il n'a pas de vrai stockage) ---
     val context = LocalContext.current
     val store = if (LocalInspectionMode.current) null else remember { LayoutStore(context.applicationContext) }
+    val hosted = if (store == null) null else remember { HostedWidgetSource.get(context) }
     var loaded by remember { mutableStateOf(store == null) } // tant que false : ne rien sauvegarder
 
     // Boîte système de permission agenda. Si Android ne la montre plus (refus définitif), le résultat
@@ -123,6 +135,8 @@ fun HomeScreen(initialEditMode: Boolean = false) {
                 if (findLeaf(tree, old) == null) firstLeafId(tree) else old
             }
         }
+        // Widgets Android réservés mais absents des dispositions (plantage, choix interrompu) : rendus au système
+        hosted?.releaseUnused(trees.flatMap { appWidgetIds(it) }.toSet())
         loaded = true
     }
 
@@ -151,6 +165,7 @@ fun HomeScreen(initialEditMode: Boolean = false) {
                     openAgendaOnGrant = false
                     calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                 }
+            WidgetType.FAVORITES -> favoritesOpen = true
             else -> Unit // les autres widgets n'ont pas (encore) d'action
         }
     }
@@ -178,10 +193,17 @@ fun HomeScreen(initialEditMode: Boolean = false) {
         setActive(newLeafId) // la nouvelle case devient active
     }
 
+    /** Rend au système le widget Android de la case [leafId], s'il y en a un. */
+    fun releaseHosted(leafId: Int) {
+        val id = findLeaf(curTree(), leafId)?.appWidgetId ?: NO_APP_WIDGET
+        if (id != NO_APP_WIDGET) hosted?.release(id)
+    }
+
     fun onClose() {
         val tree = curTree()
         if (leafCount(tree) <= 1) return
         swapFromId = null
+        releaseHosted(curActive())
         // la voisine qui prend la place devient active (sa première case si c'est une découpe)
         val sibling = siblingOf(tree, curActive())
         val closed = closeLeaf(tree, curActive())
@@ -227,6 +249,9 @@ fun HomeScreen(initialEditMode: Boolean = false) {
     val shownTree = trees[shownPage]
     val openThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
     val shadowRoom = if (LauncherTheme.shadow != null) LauncherStyle.shadowOffset else 0.dp
+    // Bouton « + » des notes : ouvre l'éditeur de la case sans passer par le tiling
+    val homeActions = remember { HomeActions(openNote = { id -> openNoteId = id }) }
+    CompositionLocalProvider(LocalHomeActions provides homeActions) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -278,7 +303,12 @@ fun HomeScreen(initialEditMode: Boolean = false) {
             WidgetPicker(
                 current = findLeaf(shownTree, activeIds[shownPage])?.widget,
                 onPick = { type ->
-                    setTree(setWidget(curTree(), curActive(), type)) // nouvel arbre → redessin + sauvegarde (debounce)
+                    if (type == WidgetType.HOSTED) {
+                        hostedPickerOpen = true // l'ancien widget reste jusqu'au choix effectif
+                    } else {
+                        releaseHosted(curActive())
+                        setTree(setWidget(curTree(), curActive(), type)) // nouvel arbre → redessin + sauvegarde (debounce)
+                    }
                     pickerOpen = false
                 },
                 onCancel = { pickerOpen = false },
@@ -314,6 +344,18 @@ fun HomeScreen(initialEditMode: Boolean = false) {
         )
     }
     if (launcherOpen && !editMode) AppLauncher(onClose = { launcherOpen = false })
+    if (favoritesOpen && !editMode) FavoritesPanel(onClose = { favoritesOpen = false })
+    if (hostedPickerOpen) {
+        HostedWidgetPicker(
+            onPicked = { appWidgetId ->
+                releaseHosted(curActive())
+                setTree(setHostedWidget(curTree(), curActive(), appWidgetId))
+                hostedPickerOpen = false
+            },
+            onCancel = { hostedPickerOpen = false },
+        )
+    }
+    }
     }
 }
 

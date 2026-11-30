@@ -83,6 +83,7 @@ private fun NodeView(
                     active = node.id == activeId,
                     editMode = editMode,
                     onLongClick = { onTileLongClick(node.id) },
+                    appWidgetId = node.appWidgetId,
                 )
             }
         }

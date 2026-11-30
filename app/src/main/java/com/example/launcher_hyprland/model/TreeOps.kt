@@ -111,13 +111,32 @@ private fun replaceLeaves(node: TileNode, a: TileNode.Leaf, b: TileNode.Leaf): T
     )
 }
 
-/** Change le widget affiché par la feuille [leafId]. Les autres nœuds (et l'id de la feuille) ne bougent pas. */
+/**
+ * Change le widget affiché par la feuille [leafId]. Les autres nœuds (et l'id de la feuille) ne bougent pas.
+ * L'id d'un widget Android hébergé est oublié (l'appelant doit l'avoir libéré).
+ */
 fun setWidget(node: TileNode, leafId: Int, widget: WidgetType): TileNode = when (node) {
-    is TileNode.Leaf -> if (node.id == leafId) node.copy(widget = widget) else node
+    is TileNode.Leaf -> if (node.id == leafId) node.copy(widget = widget, appWidgetId = NO_APP_WIDGET) else node
     is TileNode.Split -> node.copy(
         first = setWidget(node.first, leafId, widget),
         second = setWidget(node.second, leafId, widget),
     )
+}
+
+/** La feuille [leafId] affiche le widget Android [appWidgetId] (type [WidgetType.HOSTED]). */
+fun setHostedWidget(node: TileNode, leafId: Int, appWidgetId: Int): TileNode = when (node) {
+    is TileNode.Leaf ->
+        if (node.id == leafId) node.copy(widget = WidgetType.HOSTED, appWidgetId = appWidgetId) else node
+    is TileNode.Split -> node.copy(
+        first = setHostedWidget(node.first, leafId, appWidgetId),
+        second = setHostedWidget(node.second, leafId, appWidgetId),
+    )
+}
+
+/** Les ids de widgets Android utilisés dans l'arbre. */
+fun appWidgetIds(node: TileNode): List<Int> = when (node) {
+    is TileNode.Leaf -> if (node.appWidgetId != NO_APP_WIDGET) listOf(node.appWidgetId) else emptyList()
+    is TileNode.Split -> appWidgetIds(node.first) + appWidgetIds(node.second)
 }
 
 /** Bornes du ratio d'une découpe : aucune case ne peut descendre sous 15 % de sa zone. */

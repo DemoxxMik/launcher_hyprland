@@ -10,7 +10,16 @@ import kotlinx.serialization.Serializable
  * Ce qu'affiche une case. Sauvegardé par NOM dans le JSON de la disposition :
  * on peut AJOUTER des valeurs, jamais en renommer ni en supprimer (l'ancien JSON deviendrait illisible).
  */
-enum class WidgetType { CLOCK, AGENDA, NOTES, EMPTY, BATTERY, CALENDAR, PALETTE, THEME }
+enum class WidgetType {
+    CLOCK, AGENDA, NOTES, EMPTY, BATTERY, CALENDAR, PALETTE, THEME, SLEEP,
+    HOSTED,    // widget Android d'une autre app (étape 6b) : son id est dans [TileNode.Leaf.appWidgetId]
+    FAVORITES, // apps favorites
+    MUSIC,     // lecteur Spotify
+    WEATHER,   // horloge + météo actuelle
+}
+
+/** « Pas de widget Android » : même valeur que AppWidgetManager.INVALID_APPWIDGET_ID (le modèle reste en Kotlin pur). */
+const val NO_APP_WIDGET = 0
 
 /** Sens de la découpe d'un [TileNode.Split]. */
 enum class Direction {
@@ -35,6 +44,11 @@ sealed interface TileNode {
     data class Leaf(
         override val id: Int,
         val widget: WidgetType,
+        /**
+         * Id du widget Android hébergé (seulement pour [WidgetType.HOSTED]). Valeur par défaut = absent du JSON :
+         * les anciennes sauvegardes se relisent telles quelles.
+         */
+        val appWidgetId: Int = NO_APP_WIDGET,
     ) : TileNode
 
     /** Une zone coupée en deux : [first] prend [ratio] de la place, [second] le reste. */

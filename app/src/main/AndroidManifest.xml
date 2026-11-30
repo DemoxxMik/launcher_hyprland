@@ -13,6 +13,19 @@
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Widget « sommeil » : alarme à l'heure exacte (accordée à l'installation) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- Widget « horloge météo » : position approximative (demandée à l'exécution) et accès à Open-Meteo -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Widget « widget android » (6b) : voir TOUS les fournisseurs de widgets installés (cas d'usage admis
+         pour un écran d'accueil ; sans ceci, Android 11+ cache une partie des apps). -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
     <!-- Android 11+ : sans ceci, queryIntentActivities ne voit pas les autres apps (lanceur d'apps) -->
     <queries>
         <intent>
@@ -51,6 +64,37 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Widget « sommeil » : administrateur d'appareil, pour le seul droit de verrouiller.
+             BIND_DEVICE_ADMIN : seul le système peut envoyer des messages à ce receiver. -->
+        <receiver
+            android:name=".data.SleepAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/sleep_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget « musique » : service vide, seulement pour avoir le droit de lire les sessions média
+             (accès aux notifications, à accorder dans les Paramètres). -->
+        <service
+            android:name=".data.MusicListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Fin du minuteur de sommeil : déclenché par notre alarme uniquement -->
+        <receiver
+            android:name=".data.SleepLockReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

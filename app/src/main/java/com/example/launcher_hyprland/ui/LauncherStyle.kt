@@ -68,6 +68,38 @@ object LauncherStyle {
     /** Mode silhouette, app sans silhouette exploitable : vrai = icône en couleurs ; faux = initiale. */
     const val silhouetteKeepsColors = true
 
+    // Widgets maison de l'étape 6b (musique, notes, widgets Android)
+    // Musique : tout est mis à l'échelle d'après la hauteur de la case (échelle 1 à musicRefHeight)
+    val musicRefHeight = 150.dp
+    const val musicScaleMin = 0.85f
+    const val musicScaleMax = 2.2f
+    val musicArtMinWidth = 180.dp       // en dessous (largeur OU hauteur), pas de pochette : place au texte
+    val musicArtMinHeight = 120.dp
+    const val musicArtRatio = 0.4f       // pochette = 40 % du plus petit côté de la case
+    val musicButtonPaddingV = 5.dp
+    // Horloges (voir ClockLayout) : hauteurs intérieures de case en dessous desquelles on allège
+    val clockLabelMinHeight = 120.dp         // plus d'étiquette « horloge » en dessous
+    val clockDateMinHeight = 56.dp           // horloge simple : plus de date en dessous
+    val clockDateWithExtraMinHeight = 90.dp  // horloge météo : la date cède sa place à la météo
+    val clockWideMaxHeight = 110.dp          // case basse ET large : heure à gauche, infos à droite
+    val clockWideMinWidth = 240.dp
+    val clockNarrowWidth = 150.dp            // case étroite : température sans le mot
+    val clockLineMin = 18.dp                 // hauteur d'une ligne secondaire (date, météo)
+    val clockLineMax = 36.dp
+    const val clockTextRatio = 0.7f          // taille du texte par rapport à la hauteur de ligne
+
+    // Aperçu des favoris dans la case
+    val favoriteCellWidth = 60.dp            // case icône + nom
+    val favoriteCellHeight = 52.dp
+    val favoriteIconCell = 36.dp             // case icône seule
+    val favoriteIconSize = 28.dp
+    val favoriteTextLine = 18.dp             // réglage « sans icônes » : une ligne par app
+    val favoriteTextColumn = 110.dp
+    val taskBoxGap = 6.dp                // entre « [ ] » et le texte d'une tâche
+    val widgetPreviewHeight = 56.dp      // aperçu d'un widget Android dans la liste de choix
+    val widgetPreviewMaxWidth = 112.dp
+    val hostedCornerInset = 4.dp         // le widget hébergé est arrondi un peu moins que sa case
+
     // Réglages (écran « réglages ») : les choix proposés. Les valeurs choisies vivent dans LauncherSettings.
     val cornerChoices = listOf(4, 8, 14)              // dp
     val fontScaleChoices = listOf(0.9f, 1f, 1.1f, 1.25f)
@@ -95,6 +127,7 @@ object LauncherStyle {
 
     // Tailles de texte : les widgets n'écrivent jamais de `.sp` eux-mêmes, ils prennent l'une de celles-ci.
     val textHuge = 44.sp   // l'heure de l'horloge, le % de la batterie
+    val textHugeMax = 120.sp // plafond d'un grand texte auto-ajusté (décompte du sommeil)
     val textBody = 13.sp   // texte normal
     val textSmall = 11.sp  // étiquettes (« agenda », « notes »…)
     val lineSpacing = 8.dp // écart vertical entre deux lignes d'un widget
