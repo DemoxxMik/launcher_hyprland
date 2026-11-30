@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import java.util.function.Consumer
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,12 +31,18 @@ class MainActivity : ComponentActivity() {
         paletteVersion++
     }
 
+    // Flou de fenêtre permis par le système (coupé en économie de batterie) : réglage « flou » (étape 7b)
+    private var windowBlurAvailable by mutableStateOf(false)
+    private val crossBlurListener = Consumer<Boolean> { windowBlurAvailable = it }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Lance tout de suite, en arrière-plan, le chargement des apps (lanceur et favoris instantanés ensuite)
         AppsRepository.get(this)
         WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperListener, Handler(Looper.getMainLooper()))
+        windowBlurAvailable = windowManager.isCrossWindowBlurEnabled
+        windowManager.addCrossWindowBlurEnabledListener(crossBlurListener)
         val settingsStore = SettingsStore(applicationContext)
         setContent {
             BackHandler { /* sur l'accueil, retour ne fait rien */ }
@@ -47,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     settings = current,
                     // l'écriture réémet les réglages par le Flow : c'est ce qui redessine l'app
                     onSettingsChange = { new -> lifecycleScope.launch { settingsStore.save(new) } },
+                    windowBlurAvailable = windowBlurAvailable,
                 ) {
                     HomeScreen()
                 }
@@ -67,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperListener)
+        windowManager.removeCrossWindowBlurEnabledListener(crossBlurListener)
         super.onDestroy()
     }
 }

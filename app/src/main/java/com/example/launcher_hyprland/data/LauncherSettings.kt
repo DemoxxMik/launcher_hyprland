@@ -37,6 +37,7 @@ data class LauncherSettings(
     val icons: IconMode = IconMode.SILHOUETTE,
     val contrast: Contrast = Contrast.NORMAL,
     val tint: Int = 0,                            // intensité de la teinte des fonds : 0 (neutre) à 3
+    val blur: Int = 1,                            // flou derrière le lanceur d'apps : 0 aucun, 1 doux, 2 fort
 )
 
 /** Lit (en continu) et écrit les réglages, sous la clé « settings » du DataStore partagé avec [LayoutStore]. */

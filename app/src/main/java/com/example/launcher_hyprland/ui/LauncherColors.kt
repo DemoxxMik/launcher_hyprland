@@ -62,6 +62,10 @@ object LauncherTheme {
     val settings: LauncherSettings
         @Composable @ReadOnlyComposable get() = LocalLauncherSettings.current
 
+    /** Le flou déjà résolu d'après le réglage « flou » et ce que permet le système. */
+    val effects: LauncherEffects
+        @Composable @ReadOnlyComposable get() = LocalLauncherEffects.current
+
     /** Couleur de l'ombre décalée des cases, ou null si le réglage « ombre » est coupé. */
     val shadow: Color?
         @Composable @ReadOnlyComposable get() =
@@ -73,14 +77,18 @@ object LauncherTheme {
  * des couleurs système (changement de fond d'écran sans recréation de l'activité).
  * L'échelle de police du réglage s'applique ici, une fois pour toutes : elle multiplie celle du téléphone,
  * donc toutes les tailles en `sp` (aucun widget à modifier).
+ * [windowBlurAvailable] : le système permet le flou de fenêtre (faux en économie de batterie).
  */
 @Composable
 fun LauncherTheme(
     refreshKey: Int = 0,
     settings: LauncherSettings = LauncherSettings(),
     onSettingsChange: (LauncherSettings) -> Unit = {},
+    windowBlurAvailable: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val blurLevel = settings.blur.coerceIn(0, LauncherStyle.launcherWindowBlurChoices.lastIndex)
+    val effects = LauncherEffects(blurLevel, behindBlurred = blurLevel > 0 && windowBlurAvailable)
     val colors = if (LocalInspectionMode.current) {
         fallbackColors
     } else {
@@ -93,6 +101,7 @@ fun LauncherTheme(
     val density = remember(base, settings.fontScale) { Density(base.density, base.fontScale * settings.fontScale) }
     CompositionLocalProvider(
         LocalLauncherColors provides colors,
+        LocalLauncherEffects provides effects,
         LocalLauncherSettings provides settings,
         LocalSettingsEditor provides onSettingsChange,
         LocalDensity provides density,

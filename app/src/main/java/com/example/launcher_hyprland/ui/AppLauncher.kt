@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,10 +62,20 @@ import com.example.launcher_hyprland.ui.widgets.MonoText
  * Lanceur d'apps façon rofi : un grand panneau (même style de case) par-dessus l'accueil.
  * Champ en haut (« apps » en accent + texte + curseur), liste filtrée dessous. Toucher une ligne = lancer et fermer.
  * Retour ou balayage vers le bas = [onClose].
+ * [opened] : ouverture validée (focus + clavier) ; pendant le balayage, le panneau est visible sans clavier.
+ * [progress] : opacité du panneau (0 → 1, suit le doigt), lue au dessin seulement.
+ * Fond d'écran flouté par le système (réglage « flou ») : panneau un peu plus transparent, on devine le flou.
  */
 @Composable
-fun AppLauncher(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun AppLauncher(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    opened: Boolean = true,
+    progress: () -> Float = { 1f },
+) {
     val colors = LauncherTheme.colors
+    val panel = if (LauncherTheme.effects.behindBlurred) colors.tile.copy(alpha = LauncherStyle.launcherTileAlpha)
+    else colors.tile
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val source = remember { AppsSource(context.applicationContext) }
@@ -76,11 +87,11 @@ fun AppLauncher(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    // Le champ prend le focus dès l'ouverture : le clavier s'ouvre.
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // Le champ prend le focus dès l'ouverture validée : le clavier s'ouvre (et se ferme dès la fermeture).
+    LaunchedEffect(opened) { if (opened) focusRequester.requestFocus() else keyboard?.hide() }
     DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
 
-    BackHandler(onBack = onClose)
+    BackHandler(enabled = opened, onBack = onClose)
 
     val shown = remember(apps, query) { filterApps(apps, query) }
     fun launch(app: AppEntry) {
@@ -96,9 +107,10 @@ fun AppLauncher(onClose: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .imePadding()
+            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
             .tileShadow(shape, LauncherTheme.shadow)
             .clip(shape)
-            .background(colors.tile, shape)
+            .background(panel, shape)
             .border(LauncherStyle.borderWidth, colors.border, shape)
             // Balayage vers le bas = fermer (le défilement de la liste, lui, garde la priorité)
             .pointerInput(Unit) {

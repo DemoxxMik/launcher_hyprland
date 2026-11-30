@@ -13,7 +13,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.net.toUri
 import com.example.launcher_hyprland.ui.widgets.agenda.hasCalendarPermission
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -93,7 +101,8 @@ fun HomeScreen(initialEditMode: Boolean = false) {
     var swapFromId by remember { mutableStateOf<Int?>(null) } // case de départ d'un échange, ou null
     var pickerOpen by remember { mutableStateOf(false) }      // la liste des widgets remplace l'EditBar
     var openNoteId by remember { mutableStateOf<Int?>(null) } // case dont on édite la note, ou null
-    var launcherOpen by remember { mutableStateOf(false) }    // le lanceur d'apps recouvre l'accueil
+    var launcherOpen by remember { mutableStateOf(false) }    // le lanceur d'apps recouvre l'accueil (ouverture validée)
+    val launcherProgress = remember { Animatable(0f) }        // 0 fermé → 1 ouvert ; suit le doigt pendant le balayage
     var settingsOpen by remember { mutableStateOf(false) }    // l'écran « réglages » remplace la disposition
     var hostedPickerOpen by remember { mutableStateOf(false) } // la liste des widgets Android recouvre l'accueil
     var favoritesOpen by remember { mutableStateOf(false) }   // la fenêtre des favoris recouvre l'accueil
@@ -228,6 +237,26 @@ fun HomeScreen(initialEditMode: Boolean = false) {
         if (pickerOpen) pickerOpen = false else exitEditMode()
     }
 
+    // --- flou du fond d'écran derrière le lanceur d'apps (étape 7b) : flou de fenêtre du système ---
+    // Nul au repos (cases sur fond net) ; il monte jusqu'au rayon « lanceur » en suivant le doigt (par paliers :
+    // la fenêtre n'est touchée que si le rayon change). snapshotFlow n'émet que sur changement : rien ne tourne
+    // quand le doigt ne bouge pas.
+    val effects = LauncherTheme.effects
+    val activity = remember(context) { context.findActivity() }
+    val windowBlur = remember(activity) { activity?.window?.let { WindowBlur(it) } }
+    LaunchedEffect(effects, windowBlur) {
+        if (windowBlur == null) return@LaunchedEffect
+        if (!effects.behindBlurred) {
+            windowBlur.set(0)
+            return@LaunchedEffect
+        }
+        val open = LauncherStyle.launcherWindowBlurChoices[effects.blurLevel]
+        snapshotFlow { (launcherProgress.value * 6f).roundToInt() }.collect { step ->
+            windowBlur.set(open * step / 6)
+        }
+    }
+    DisposableEffect(windowBlur) { onDispose { windowBlur?.set(0) } } // jamais de flou oublié en partant
+
     // Tant que la sauvegarde n'est pas relue (quelques ms), on n'affiche rien : sinon on verrait
     // l'arbre par défaut clignoter avant d'être remplacé par le tien.
     if (!loaded) return
@@ -248,13 +277,38 @@ fun HomeScreen(initialEditMode: Boolean = false) {
     val shownPage = pagerState.currentPage
     val shownTree = trees[shownPage]
     val openThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
+    val dragDistancePx = with(LocalDensity.current) { LauncherStyle.launcherDragDistance.toPx() }
     val shadowRoom = if (LauncherTheme.shadow != null) LauncherStyle.shadowOffset else 0.dp
     // Bouton « + » des notes : ouvre l'éditeur de la case sans passer par le tiling
     val homeActions = remember { HomeActions(openNote = { id -> openNoteId = id }) }
+
+    // --- lanceur d'apps : ouverture progressive et flou derrière (étape 7b) ---
+    val homeBlur = LauncherStyle.homeBlurChoices[effects.blurLevel]
+    // Flou de fenêtre coupé par le système (économie de batterie) : simple voile sombre derrière le lanceur
+    val useVeil = effects.blurLevel > 0 && !effects.behindBlurred
+    // Lanceur visible : ouverture validée, ou en cours de balayage / d'animation
+    val launcherShown by remember { derivedStateOf { launcherProgress.value > 0f } }
+    fun settleLauncher(open: Boolean) {
+        launcherOpen = open
+        scope.launch {
+            launcherProgress.animateTo(if (open) 1f else 0f, tween(LauncherStyle.launcherSettleMs))
+        }
+    }
+
     CompositionLocalProvider(LocalHomeActions provides homeActions) {
+    Box(Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            // Accueil flouté derrière le lanceur (rayon = progression du doigt) ; voile sombre en dernier repli
+            .then(if (homeBlur > 0.dp) Modifier.progressiveBlur(homeBlur) { launcherProgress.value } else Modifier)
+            .then(
+                if (useVeil) Modifier.drawWithContent {
+                    drawContent()
+                    val a = LauncherStyle.launcherVeilAlpha * launcherProgress.value
+                    if (a > 0f) drawRect(Color.Black.copy(alpha = a))
+                } else Modifier,
+            )
             .systemBarsPadding()
             .padding(LauncherStyle.gap),
     ) {
@@ -273,8 +327,14 @@ fun HomeScreen(initialEditMode: Boolean = false) {
                     var total = 0f
                     detectVerticalDragGestures(
                         onDragStart = { total = 0f },
-                        onDragEnd = { if (total < -openThresholdPx) launcherOpen = true },
-                        onVerticalDrag = { _, delta -> total += delta },
+                        onDragEnd = { settleLauncher(total < -openThresholdPx) },
+                        onDragCancel = { settleLauncher(false) },
+                        onVerticalDrag = { _, delta ->
+                            total += delta
+                            // le lanceur apparaît sous le doigt (opacité et flou suivent la progression)
+                            val p = (-total / dragDistancePx).coerceIn(0f, 1f)
+                            scope.launch { launcherProgress.snapTo(p) }
+                        },
                     )
                 },
         ) { page ->
@@ -343,7 +403,21 @@ fun HomeScreen(initialEditMode: Boolean = false) {
             onLongPress = { settingsOpen = true },
         )
     }
-    if (launcherOpen && !editMode) AppLauncher(onClose = { launcherOpen = false })
+    }
+    // Les fenêtres par-dessus l'accueil : hors du calque flouté
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .padding(LauncherStyle.gap),
+    ) {
+    if ((launcherOpen || launcherShown) && !editMode) {
+        AppLauncher(
+            onClose = { settleLauncher(false) },
+            opened = launcherOpen,
+            progress = { launcherProgress.value },
+        )
+    }
     if (favoritesOpen && !editMode) FavoritesPanel(onClose = { favoritesOpen = false })
     if (hostedPickerOpen) {
         HostedWidgetPicker(
@@ -354,6 +428,7 @@ fun HomeScreen(initialEditMode: Boolean = false) {
             },
             onCancel = { hostedPickerOpen = false },
         )
+    }
     }
     }
     }

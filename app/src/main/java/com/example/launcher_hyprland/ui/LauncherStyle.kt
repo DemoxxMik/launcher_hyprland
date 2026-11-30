@@ -106,6 +106,16 @@ object LauncherStyle {
     val tintChoices = listOf(0f, 0.2f, 0.4f, 0.6f)    // part de l'accent mêlée au fond des cases (réglage 0 à 3)
     val shadowOffset = 3.dp                           // ombre pleine décalée (vers la droite et le bas)
 
+    // Flou derrière le lanceur d'apps (étape 7b) : flou de fenêtre du système, seulement lanceur ouvert.
+    // (Le système floute toute la fenêtre : impossible de le limiter aux cases, elles restent donc nettes.)
+    // Rayons en px, par réglage « flou » (0 aucun, 1 doux, 2 fort).
+    val launcherWindowBlurChoices = listOf(0, 60, 90)
+    const val launcherTileAlpha = 0.70f               // fond du panneau du lanceur par-dessus le flou
+    val homeBlurChoices = listOf(0.dp, 14.dp, 24.dp)  // flou de l'accueil derrière le lanceur ouvert
+    const val launcherVeilAlpha = 0.35f               // flou de fenêtre coupé (économie de batterie) : voile sombre
+    val launcherDragDistance = 220.dp                 // course du doigt pour un lanceur pleinement visible
+    const val launcherSettleMs = 180                  // fin d'ouverture / fermeture après le lâcher
+
     // Secours de LauncherColors (apercu Android Studio uniquement) : seul endroit ou ces valeurs servent
     val fallbackTile = Color(0xE61E1E2E)
     val fallbackBorder = Color(0xFF585B70)

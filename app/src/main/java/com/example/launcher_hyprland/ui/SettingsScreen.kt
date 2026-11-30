@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * Écran « réglages », en plein écran (à la place de la disposition), dans le style des cases.
  * Chaque choix s'applique tout de suite (sauvegarde + redessin) : l'écran lui-même change sous le doigt.
  * Ouvert par « réglages » dans la barre d'édition, ou par un appui long sur la barre des espaces.
- * Le flou n'y est pas : à évaluer plus tard (voir docs/8-ajustements.md, 8.6.4).
+ * Le flou derrière le lanceur d'apps est le dernier réglage (étape 7b).
  */
 @Composable
 fun SettingsScreen(onClose: () -> Unit) {
@@ -118,6 +118,12 @@ private fun SettingsContent(s: LauncherSettings, edit: (LauncherSettings) -> Uni
         LauncherStyle.tintChoices.indices.map { it to it.toString() },
         s.tint,
     ) { edit(s.copy(tint = it)) }
+
+    SettingRow(
+        "flou du lanceur",
+        listOf(0 to "aucun", 1 to "doux", 2 to "fort"),
+        s.blur,
+    ) { edit(s.copy(blur = it)) }
 }
 
 /** Un réglage : son nom (atténué), puis ses choix en pastilles ; le choix courant est rempli d'accent. */
